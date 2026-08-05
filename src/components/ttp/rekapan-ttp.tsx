@@ -39,7 +39,7 @@ export function RekapanTtp({ readOnly = false }: RekapanTtpProps) {
       {/* Section 1: PKS Info */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Pernyataan di Awal Kebertelusuran ke Kebun</CardTitle>
+          <CardTitle className="text-base">Pernyataan di Awal Ketelusuran ke Kebun</CardTitle>
           <CardDescription>
             Traceability to Plantation — ringkasan data PKS dan tingkat kemamputelusuran
           </CardDescription>
@@ -168,7 +168,7 @@ export function RekapanTtp({ readOnly = false }: RekapanTtpProps) {
         <CardHeader>
           <CardTitle className="text-base">P1.M — Pernyataan Kemamputelusuran</CardTitle>
           <CardDescription>
-            Pernyataan di awal kebertelusuran ke kebon (Phase 1)
+            Pernyataan di awal ketelusuran ke Kebun (Phase 1)
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

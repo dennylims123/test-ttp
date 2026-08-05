@@ -249,7 +249,7 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
 
   // Sheet 5: Rekapan TTP
   const rekapanSheet = wb.addWorksheet('Rekapan TTP')
-  rekapanSheet.addRow(['Pernyataan di Awal Kebertelusuran ke Kebun/Traceability to Plantation'])
+  rekapanSheet.addRow(['Pernyataan di Awal Ketelusuran ke Kebun/Traceability to Plantation'])
   rekapanSheet.addRow(['Nama PKS :', report.pks_name || ''])
   rekapanSheet.addRow(['Alamat PKS :', report.pks_address || ''])
   rekapanSheet.addRow(['Titik Koordinat :', `${report.pks_latitude || ''}, ${report.pks_longitude || ''}`])

@@ -189,7 +189,7 @@ export function SummaryPanel({ isAdmin = false }: { isAdmin?: boolean }) {
         <CardHeader className="pb-3">
           <CardTitle className="text-base">FFB Supply Base & Traceability to Plantation</CardTitle>
           <CardDescription>
-            Persentase kemamputelusuran ke kebon per kategori pemasok
+            Persentase kemamputelusuran ke Kebun per kategori pemasok
           </CardDescription>
         </CardHeader>
         <CardContent>
