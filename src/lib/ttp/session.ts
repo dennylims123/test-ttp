@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { db } from '@/lib/db'
+import { findPksById } from '@/lib/db'
 
 export const ADMIN_PIN_COOKIE = 'ttp_admin_pin'
 export const PKS_ACCOUNT_ID_COOKIE = 'ttp_pks_id'
@@ -28,7 +28,7 @@ export async function getSession(): Promise<SessionInfo> {
   }
 
   if (pksAccountId) {
-    const acc = await db.pksAccount.findUnique({ where: { id: pksAccountId } })
+    const acc = await findPksById(pksAccountId)
     if (acc) {
       return { role: 'pks', pksAccountId: acc.id, pksName: acc.name }
     }

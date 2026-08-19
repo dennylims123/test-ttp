@@ -57,6 +57,8 @@ interface RawReport {
   p1m_nilai_ttp: number | null
   suppliers: RawSupplier[]
   agenPengumpul: RawAgen[]
+  // Alias accepted for backward compatibility
+  agen_pengumpul?: RawAgen[]
 }
 
 export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {

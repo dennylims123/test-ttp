@@ -494,6 +494,16 @@ export async function findPksByPin(pin: string): Promise<PksAccount | null> {
   return rowToObj(result.rows[0]) as PksAccount
 }
 
+export async function findPksById(id: string): Promise<PksAccount | null> {
+  const client = getClient()
+  const result = await client.execute({
+    sql: 'SELECT * FROM pks_accounts WHERE id = ? LIMIT 1',
+    args: [id],
+  })
+  if (result.rows.length === 0) return null
+  return rowToObj(result.rows[0]) as PksAccount
+}
+
 // ============= UTIL =============
 function generateCuid(): string {
   // Simple CUID-like ID generator (no dependency needed)

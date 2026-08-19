@@ -308,7 +308,7 @@ function FormView({
         reportId = created.id
         store.setReportId(reportId)
         // Save to localStorage so this browser remembers its own report
-        localStorage.setItem(SESSION_KEY, reportId)
+        localStorage.setItem(SESSION_KEY, reportId as string)
       } else {
         const r = await fetch(`/api/reports/${reportId}`, {
           method: 'PUT',
@@ -381,7 +381,7 @@ function FormView({
   }
 
   const newReport = () => {
-    if (store.isDirty && !store.isPublished && !confirm('Buang perubahan yang belum disimpan?')) return
+    if (store.isDirty && store.status !== 'PUBLISHED' && !confirm('Buang perubahan yang belum disimpan?')) return
     store.reset()
     // Clear localStorage so this browser starts a fresh session
     localStorage.removeItem(SESSION_KEY)

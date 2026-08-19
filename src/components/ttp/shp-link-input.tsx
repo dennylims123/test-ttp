@@ -90,7 +90,7 @@ export function ShpUpload({
     return (
       <div className="flex items-center gap-1">
         <input ref={inputRef} type="file" accept=".zip" className="hidden" onChange={handleFileChange} disabled={uploading} />
-        <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 px-2" onClick={handleDownload} title={shpFileName}>
+        <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 px-2" onClick={handleDownload} title={shpFileName ?? undefined}>
           <CheckCircle2 className="h-3.5 w-3.5 text-permata-accent" />
           <span className="truncate max-w-[60px]">{shpFileName}</span>
         </Button>

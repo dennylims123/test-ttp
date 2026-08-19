@@ -34,6 +34,9 @@ const emptyP1m: P1MData = {
   sistemTtp: '',
   nilaiTtp: null,
   sistemDetail: '',
+  traceableInti: null,
+  traceablePlasma: null,
+  traceableMandiri: null,
 }
 
 /**
@@ -464,6 +467,9 @@ export const useTtpStore = create<TtpState>((set, get) => ({
         sistemTtp: (data.p1mSistemTtp as any) || data.p1m_sistem_ttp || '',
         nilaiTtp: data.p1mNilaiTtp ?? data.p1m_nilai_ttp ?? null,
         sistemDetail: data.p1mSistemDetail || data.p1m_sistem_detail || '',
+        traceableInti: data.p1mTraceableInti ?? data.p1m_traceable_inti ?? null,
+        traceablePlasma: data.p1mTraceablePlasma ?? data.p1m_traceable_plasma ?? null,
+        traceableMandiri: data.p1mTraceableMandiri ?? data.p1m_traceable_mandiri ?? null,
       },
       suppliers: dedupedSuppliers,
       agen: syncAgenFromSuppliers(dedupedSuppliers, existingAgen),

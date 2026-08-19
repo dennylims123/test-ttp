@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getReport, getClient, setSuppliers, setAgen, updateReport, withSaveLock } from '@/lib/db'
+import { getReport, getClient, setSuppliers, setAgen, updateReport } from '@/lib/db'
 import { getAdminSession } from '@/lib/ttp/admin-session'
 
 // POST /api/reports/:id/save-all
