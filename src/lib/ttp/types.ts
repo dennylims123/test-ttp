@@ -90,6 +90,7 @@ export interface SupplierRow {
   petaKebun: string
   volumeTbs: number | null
   msdStatus?: string | null
+  shpLink?: string | null
 }
 
 export interface FarmerRow {

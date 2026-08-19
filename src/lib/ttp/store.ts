@@ -215,6 +215,7 @@ export const useTtpStore = create<TtpState>((set, get) => ({
         petaKebun: 'Tidak',
         volumeTbs: null,
         msdStatus: null,
+        shpLink: null,
       }
       const newSuppliers = [...st.suppliers, newRow]
       return {
@@ -383,6 +384,7 @@ export const useTtpStore = create<TtpState>((set, get) => ({
       petaKebun: s.petaKebun || s.peta_kebun || '',
       volumeTbs: s.volumeTbs ?? s.volume_tbs ?? null,
       msdStatus: s.msdStatus ?? s.msd_status ?? null,
+      shpLink: s.shpLink ?? s.shp_link ?? null,
     }))
 
     // DEDUPLICATE suppliers by (section + no) — prevents old DB duplicates from persisting

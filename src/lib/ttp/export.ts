@@ -89,7 +89,7 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
   suppSheet.addRow(['Periode Pelaporan :', report.periode || ''])
   suppSheet.addRow([])
   suppSheet.addRow(['A. Internal - Sumber TBS yang berasal dari Kebun Inti dan Plasma'])
-  suppSheet.addRow(['No', 'Nama Pemasok', 'Jenis Pemasok', 'Jumlah Pemasok (Petani)', 'Sertifikasi RSPO/ISPO', 'Desa', 'Kecamatan', 'Kabupaten', 'Lintang', 'Bujur', 'Status Legalitas', 'Luasan Areal (ha)', 'Peta Kebun', 'Volume TBS (ton)', '% Volume', 'Status MSD/SSD'])
+  suppSheet.addRow(['No', 'Nama Pemasok', 'Jenis Pemasok', 'Jumlah Pemasok (Petani)', 'Sertifikasi RSPO/ISPO', 'Desa', 'Kecamatan', 'Kabupaten', 'Lintang', 'Bujur', 'Status Legalitas', 'Luasan Areal (ha)', 'Peta Kebun', 'Volume TBS (ton)', '% Volume', 'Status MSD/SSD', 'SHP Link'])
 
   // DEDUPLICATE suppliers by (section + no) before exporting
   const seenSupplier = new Set<string>()
@@ -114,6 +114,7 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
       s.peta_kebun || '', s.volume_tbs ?? '',
       totalVolume > 0 && s.volume_tbs ? s.volume_tbs / totalVolume : 0,
       s.msdStatus || s.msd_status || (s.desa ? '#N/A' : ''),
+      s.shp_link || s.shpLink || '',
     ])
   })
 
@@ -133,7 +134,7 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
   const smallholderVol = smallholderExt.reduce((a: number, s: any) => a + (s.volume_tbs || 0), 0)
 
   suppSheet.addRow(['B. Eksternal — Independent Plantation'])
-  suppSheet.addRow(['No', 'Nama Pemasok', 'Jenis Pemasok', 'Jumlah Pemasok (Petani)', 'Sertifikasi RSPO/ISPO', 'Desa', 'Kecamatan', 'Kabupaten', 'Lintang', 'Bujur', 'Status Legalitas', 'Luasan Areal (ha)', 'Peta Kebun', 'Volume TBS (ton)', '% Volume', 'Status MSD/SSD'])
+  suppSheet.addRow(['No', 'Nama Pemasok', 'Jenis Pemasok', 'Jumlah Pemasok (Petani)', 'Sertifikasi RSPO/ISPO', 'Desa', 'Kecamatan', 'Kabupaten', 'Lintang', 'Bujur', 'Status Legalitas', 'Luasan Areal (ha)', 'Peta Kebun', 'Volume TBS (ton)', '% Volume', 'Status MSD/SSD', 'SHP Link'])
   plantationExt.forEach((s: any, i: number) => {
     suppSheet.addRow([
       i + 1, s.nama_pemasok || '', s.jenis_pemasok || '', s.jumlah_petani ?? '',
@@ -142,13 +143,14 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
       s.peta_kebun || '', s.volume_tbs ?? '',
       totalVolume > 0 && s.volume_tbs ? s.volume_tbs / totalVolume : 0,
       s.msdStatus || s.msd_status || (s.desa ? '#N/A' : ''),
+      s.shp_link || s.shpLink || '',
     ])
   })
   suppSheet.addRow(['Sub-Total Independent Plantation', '', '', '', '', '', '', '', '', '', '', '', '', plantationVol, totalVolume > 0 ? plantationVol / totalVolume : 0, ''])
 
   suppSheet.addRow([])
   suppSheet.addRow(['C. Eksternal — Independent Smallholder'])
-  suppSheet.addRow(['No', 'Nama Pemasok', 'Jenis Pemasok', 'Jumlah Pemasok (Petani)', 'Sertifikasi RSPO/ISPO', 'Desa', 'Kecamatan', 'Kabupaten', 'Lintang', 'Bujur', 'Status Legalitas', 'Luasan Areal (ha)', 'Peta Kebun', 'Volume TBS (ton)', '% Volume', 'Status MSD/SSD'])
+  suppSheet.addRow(['No', 'Nama Pemasok', 'Jenis Pemasok', 'Jumlah Pemasok (Petani)', 'Sertifikasi RSPO/ISPO', 'Desa', 'Kecamatan', 'Kabupaten', 'Lintang', 'Bujur', 'Status Legalitas', 'Luasan Areal (ha)', 'Peta Kebun', 'Volume TBS (ton)', '% Volume', 'Status MSD/SSD', 'SHP Link'])
   smallholderExt.forEach((s: any, i: number) => {
     suppSheet.addRow([
       i + 1, s.nama_pemasok || '', s.jenis_pemasok || '', s.jumlah_petani ?? '',
@@ -157,6 +159,7 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
       s.peta_kebun || '', s.volume_tbs ?? '',
       totalVolume > 0 && s.volume_tbs ? s.volume_tbs / totalVolume : 0,
       s.msdStatus || s.msd_status || (s.desa ? '#N/A' : ''),
+      s.shp_link || s.shpLink || '',
     ])
   })
   suppSheet.addRow(['Sub-Total Independent Smallholder', '', '', '', '', '', '', '', '', '', '', '', '', smallholderVol, totalVolume > 0 ? smallholderVol / totalVolume : 0, ''])
@@ -195,7 +198,7 @@ export async function exportTtpToExcel(report: RawReport): Promise<Buffer> {
     agenSheet.addRow(['Desa Sumber TBS', a.desa_sumber || ''])
     agenSheet.addRow(['Volume TBS yang dipasok ke PKS (ton)', a.volume_tbs ?? ''])
     agenSheet.addRow([])
-    agenSheet.addRow(['No', 'Nama Petani', 'Lintang', 'Bujur', 'Legalitas', 'Desa', 'Kecamatan', 'Kabupaten', 'Luas Kebun (Ha)', '% Luas', 'Est. Volume (ton)', 'Status MSD/SSD'])
+    agenSheet.addRow(['No', 'Nama Petani', 'Lintang', 'Bujur', 'Legalitas', 'Desa', 'Kecamatan', 'Kabupaten', 'Luas Kebun (Ha)', '% Luas', 'Est. Volume (ton)', 'Status MSD/SSD', 'SHP Link'])
     const totalLuas = dedupedFarmers.reduce((acc: number, f: any) => acc + (f.luas_kebun || 0), 0)
     dedupedFarmers.forEach((f: any, i: number) => {
       const pctLuas = totalLuas > 0 && f.luas_kebun ? f.luas_kebun / totalLuas : 0

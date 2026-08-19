@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useTtpStore } from '@/lib/ttp/store'
 import { SupplierTable } from '@/components/ttp/supplier-table'
 import { JENIS_PLANTATION, JENIS_SMALLHOLDER } from '@/lib/ttp/types'
+import { ShpTemplateDownload } from '@/components/ttp/shp-link-input'
 import { AgenForm } from '@/components/ttp/agen-form'
 import { SummaryPanel } from '@/components/ttp/summary-panel'
 import { RekapanTtp } from '@/components/ttp/rekapan-ttp'
@@ -690,10 +691,13 @@ function FormView({
               </CardContent>
             </Card>
 
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              <strong>Catatan:</strong> Untuk pemasok &quot;Agen / Pengumpul / Ramp&quot;, mohon isi
-              detail petani pada tab &quot;Agen-Pengumpul (P2.B)&quot;. Estimasi Max TBS = 30
-              ton/ha/thn untuk Perusahaan Perkebunan, 20 ton/ha/thn untuk kategori lainnya.
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex-1">
+                <strong>Catatan:</strong> Untuk pemasok &quot;Agen / Pengumpul / Ramp&quot;, mohon isi
+                detail petani pada tab &quot;Agen-Pengumpul (P2.B)&quot;. Estimasi Max TBS = 30
+                ton/ha/thn untuk Perusahaan Perkebunan, 20 ton/ha/thn untuk kategori lainnya.
+              </div>
+              {!isLocked && <ShpTemplateDownload />}
             </div>
           </TabsContent>
 

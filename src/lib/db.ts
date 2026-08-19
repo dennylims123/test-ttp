@@ -330,14 +330,15 @@ export async function setSuppliers(reportId: string, suppliers: any[]): Promise<
       sql: `INSERT INTO supplier_tbs (
         id, report_id, section, no, nama_pemasok, jenis_pemasok, jumlah_petani,
         sertifikasi, desa, kecamatan, kabupaten, lintang, bujur, legalitas,
-        luas_areal, peta_kebun, volume_tbs
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        luas_areal, peta_kebun, volume_tbs, shp_link
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, reportId, s.section, s.no ?? idx + 1, s.namaPemasok || null,
         s.jenisPemasok || null, s.jumlahPetani ?? null, s.sertifikasi || null,
         s.desa || null, s.kecamatan || null, s.kabupaten || null,
         s.lintang || null, s.bujur || null, s.legalitas || null,
         s.luasAreal ?? null, s.petaKebun || null, s.volumeTbs ?? null,
+          s.shpLink || null,
       ],
     })
   }
