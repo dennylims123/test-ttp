@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button'
 import { Trash2, Plus, Users, ArrowRight } from 'lucide-react'
 import { VillageAutocomplete } from './village-autocomplete'
-import { ShpLinkInput } from './shp-link-input'
+import { ShpUpload } from './shp-link-input'
 import { Badge } from '@/components/ui/badge'
 
 const AGEN_JENIS = 'Agen / Pengumpul / Ramp'
@@ -26,10 +26,11 @@ interface Props {
   readOnly?: boolean
   jenisFilter?: readonly string[]
   title?: string
+  showShp?: boolean
 }
 
-export function SupplierTable({ section, readOnly = false, jenisFilter, title }: Props) {
-  const { suppliers, addSupplier, updateSupplier, removeSupplier, jumpToAgen, agen } = useTtpStore()
+export function SupplierTable({ section, readOnly = false, jenisFilter, title, showShp = false }: Props) {
+  const { suppliers, addSupplier, updateSupplier, removeSupplier, jumpToAgen, agen, reportId } = useTtpStore()
   const rows = suppliers.filter((s) => {
     if (s.section !== section) return false
     if (jenisFilter && !jenisFilter.includes(s.jenisPemasok)) return false
@@ -81,7 +82,7 @@ export function SupplierTable({ section, readOnly = false, jenisFilter, title }:
               <th className="px-2 py-2 text-left font-medium w-28">Volume TBS (ton)</th>
               <th className="px-2 py-2 text-left font-medium w-20">Est. Max TBS</th>
               <th className="px-2 py-2 text-left font-medium w-24">Status</th>
-              <th className="px-2 py-2 text-left font-medium min-w-[140px]">SHP Link</th>
+              {showShp && <th className="px-2 py-2 text-left font-medium min-w-[140px]">SHP File</th>}
               {section === 'external' && <th className="px-2 py-2 text-left font-medium w-28">Petani</th>}
               <th className="px-2 py-2 text-left font-medium w-10"></th>
             </tr>
@@ -89,7 +90,7 @@ export function SupplierTable({ section, readOnly = false, jenisFilter, title }:
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={section === "external" ? 19 : 18} className="text-center text-muted-foreground py-8">
+                <td colSpan={section === "external" ? (19 + (showShp ? 0 : -1)) : (18 + (showShp ? 0 : -1))} className="text-center text-muted-foreground py-8">
                   Belum ada data pemasok. Klik &quot;Tambah Baru&quot; untuk menambahkan.
                 </td>
               </tr>
@@ -290,13 +291,19 @@ export function SupplierTable({ section, readOnly = false, jenisFilter, title }:
                         <span className="text-[10px] text-muted-foreground">—</span>
                       )}
                     </td>
+                    {showShp && (
                     <td className="px-1 py-1">
-                      <ShpLinkInput
-                        value={row.shpLink}
-                        onChange={(val) => updateRow(row.no, { shpLink: val })}
+                      <ShpUpload
+                        reportId={reportId}
+                        supplierNo={row.no}
+                        shpFileUrl={row.shpLink || null}
+                        shpFileName={row.shpLink ? row.namaPemasok || `SHP` : null}
                         readOnly={readOnly}
+                        onUploaded={(url, fileName) => updateRow(row.no, { shpLink: url })}
+                        onDeleted={() => updateRow(row.no, { shpLink: null })}
                       />
                     </td>
+                    )}
                     {section === 'external' && (
                       <td className="px-1 py-1">
                         {isAgen ? (
@@ -341,7 +348,7 @@ export function SupplierTable({ section, readOnly = false, jenisFilter, title }:
           {rows.length > 0 && (
             <tfoot>
               <tr className="border-t-2 bg-muted/40 font-medium">
-                <td colSpan={section === "external" ? 15 : 14} className="px-2 py-2 text-right">
+                <td colSpan={section === "external" ? (15 + (showShp ? 0 : -1)) : (14 + (showShp ? 0 : -1))} className="px-2 py-2 text-right">
                   Sub-Total Volume TBS ({section === 'internal' ? 'Internal' : 'Eksternal'}):
                 </td>
                 <td className="px-2 py-2 text-right tabular-nums">

@@ -5,6 +5,7 @@ import { useTtpStore } from '@/lib/ttp/store'
 import { SupplierTable } from '@/components/ttp/supplier-table'
 import { JENIS_PLANTATION, JENIS_SMALLHOLDER } from '@/lib/ttp/types'
 import { ShpTemplateDownload } from '@/components/ttp/shp-link-input'
+// ShpUpload is used inside SupplierTable via the component
 import { AgenForm } from '@/components/ttp/agen-form'
 import { SummaryPanel } from '@/components/ttp/summary-panel'
 import { RekapanTtp } from '@/components/ttp/rekapan-ttp'
@@ -663,7 +664,7 @@ function FormView({
                 </p>
               </CardHeader>
               <CardContent>
-                <SupplierTable section="internal" readOnly={isLocked} />
+                <SupplierTable section="internal" readOnly={isLocked} showShp />
               </CardContent>
             </Card>
 
@@ -675,7 +676,7 @@ function FormView({
                 </p>
               </CardHeader>
               <CardContent>
-                <SupplierTable section="external" readOnly={isLocked} jenisFilter={JENIS_PLANTATION} />
+                <SupplierTable section="external" readOnly={isLocked} jenisFilter={JENIS_PLANTATION} showShp />
               </CardContent>
             </Card>
 
