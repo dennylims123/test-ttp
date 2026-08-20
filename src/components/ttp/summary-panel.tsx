@@ -219,7 +219,9 @@ export function SummaryPanel({ isAdmin = false }: { isAdmin?: boolean }) {
                 <TableCell className="text-right tabular-nums">
                   {fmt(s.totalVolume)}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">100.00%</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {s.totalVolume > 0 ? '100.00%' : '0.00%'}
+                </TableCell>
                 <TableCell></TableCell>
               </TableRow>
             </TableBody>
