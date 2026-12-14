@@ -41,6 +41,9 @@ next-env.d.ts
 *.db
 *.db-journal
 
+# uploaded files (local filesystem fallback when Vercel Blob not configured)
+/uploads/
+
 # logs
 dev.log
 server.log
@@ -62,3 +65,18 @@ server.log
 .idea/
 *.swp
 *.swo
+
+# OS
+Thumbs.db
+
+# Parent folder artifacts — must NEVER be committed
+/upload/
+/download/
+/extracted/
+/tool-results/
+/db/
+/skills/
+/.zscripts/
+/.agent-browser/
+/v*.png
+/.env

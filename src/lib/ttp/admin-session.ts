@@ -3,8 +3,8 @@ import { cookies } from 'next/headers'
 export const ADMIN_PIN_COOKIE = 'ttp_admin_pin'
 
 // Admin PIN — read from env or fallback to a default for dev.
-// In production, set ADMIN_PIN in .env
-const DEFAULT_ADMIN_PIN = '123456'
+// In production, set ADMIN_PIN in .env (Vercel Environment Variables).
+const DEFAULT_ADMIN_PIN = '98765'
 
 export function getAdminPin(): string {
   return process.env.ADMIN_PIN || DEFAULT_ADMIN_PIN

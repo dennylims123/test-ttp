@@ -43,3 +43,64 @@ CREATE TABLE IF NOT EXISTS villages (
   village TEXT, msd_status TEXT, ssd_status TEXT
 );
 INSERT OR IGNORE INTO pks_accounts (id, name, pin) VALUES ('local-1', 'PKS Demo', '1234');
+
+-- ============================================================
+-- NDPE Questionnaire
+-- ============================================================
+CREATE TABLE IF NOT EXISTS ndpe_submissions (
+  id TEXT PRIMARY KEY,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  status TEXT DEFAULT 'DRAFT',
+  form_version TEXT DEFAULT '1.0-nextjs',
+  submitted_at TEXT,
+  q01_email TEXT,
+  q02_namaPerusahaan TEXT,
+  q03_groupPerusahaan TEXT,
+  q04_kapasitasPKS TEXT,
+  q05_koordinatPKS TEXT,
+  q06_jumlahTBS TEXT,
+  q07_produksiCPO TEXT,
+  q08_produksiPK TEXT,
+  q09_namaPengisi TEXT,
+  q10_emailAktif TEXT,
+  q11_nomorTelepon TEXT,
+  q12_kebijakanSustainability TEXT,
+  q14_kodeEtikPermata TEXT,
+  q16_kebijakanNDPE TEXT,
+  q18_sosialisasiNDPE TEXT,
+  q20_kunjunganAudit TEXT,
+  q22_kebijakanLingkungan TEXT,
+  q24_cakupanLingkungan TEXT,
+  q25_kebunInti TEXT,
+  q26_tahunTanam TEXT,
+  q28_penilaianHCVHCS TEXT,
+  q30_sistemPemantauan TEXT,
+  q31_soilAssessment TEXT,
+  q32_lahanGambut TEXT,
+  q33_bmpGambut TEXT,
+  q34_kebijakanSosial TEXT,
+  q36_kebijakanEtik TEXT,
+  q38_sosialisasiSosial TEXT,
+  q40_cakupanSosial TEXT,
+  q41_permasalahanSosial TEXT,
+  q42_programCSR TEXT,
+  q44_sistemTraceability TEXT,
+  q45_tingkatTraceability TEXT,
+  q46_shpFilePolygon TEXT,
+  q48_rencanaAksiNDPE TEXT,
+  q50_dueDiligence TEXT,
+  q51_cakupanNDPE TEXT,
+  q52_laranganNKT TEXT,
+  q53_sertifikasi TEXT,
+  q53_sertifikasiLainnya TEXT
+);
+CREATE TABLE IF NOT EXISTS ndpe_documents (
+  id TEXT PRIMARY KEY,
+  submission_id TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  file_name TEXT,
+  url TEXT,
+  size INTEGER,
+  created_at TEXT DEFAULT (datetime('now'))
+);

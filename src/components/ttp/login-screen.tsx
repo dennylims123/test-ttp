@@ -53,7 +53,7 @@ export function LoginScreen({ onLoggedIn }: Props) {
         </Card>
 
         <p className="text-center text-xs text-muted-foreground mt-4">
-          Demo: PKS Bunga Raya → PIN 111111 · Admin → PIN 123456
+          Hanya admin Permata Group yang memiliki PIN akses dashboard.
         </p>
       </div>
     </div>

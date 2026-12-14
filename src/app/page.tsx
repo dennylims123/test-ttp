@@ -10,6 +10,7 @@ import { AgenForm } from '@/components/ttp/agen-form'
 import { SummaryPanel } from '@/components/ttp/summary-panel'
 import { RekapanTtp } from '@/components/ttp/rekapan-ttp'
 import { AdminRecap } from '@/components/ttp/admin-recap'
+import { AnalyticsDashboard } from '@/components/ttp/analytics-dashboard'
 import { AdminPinDialog } from '@/components/ttp/admin-pin-dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -29,14 +30,18 @@ import {
   Save,
   Send,
   ArrowLeft,
+  ArrowRight,
   Eye,
   BarChart3,
   Shield,
+  ShieldCheck,
+  Factory,
+  Layers,
   LogOut,
   Copy,
 } from 'lucide-react'
 
-type View = 'form' | 'admin'
+type View = 'landing' | 'form' | 'admin'
 
 interface ReportListItem {
   id: string
@@ -50,66 +55,102 @@ interface ReportListItem {
 
 export default function Home() {
   // Initialize view from URL hash so refresh keeps you on the same screen
+  // - #admin → admin dashboard (PIN-protected)
+  // - empty hash → landing page (choose Form TTP or Kuesioner NDPE)
   const [view, setView] = useState<View>(() => {
-    if (typeof window === 'undefined') return 'form'
+    if (typeof window === 'undefined') return 'landing'
     const hash = window.location.hash.replace('#', '')
-    return hash === 'admin' ? 'admin' : 'form'
+    return hash === 'admin' ? 'admin' : 'landing'
   })
   // When admin clicks "Lihat detail" on a report, we switch to form view with that report loaded
   const [adminViewingReportId, setAdminViewingReportId] = useState<string | null>(null)
 
-  // Admin session state
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null) // null = loading
+  // Session state (only used for admin dashboard access now — form is open)
+  const [session, setSession] = useState<{ role: 'admin' | 'pks' | 'guest'; isAdmin: boolean } | null>(null)
   const [showPinDialog, setShowPinDialog] = useState(false)
 
-  // Check admin session on mount
+  // Check session on mount (in background — doesn't block form rendering)
   useEffect(() => {
-    fetch('/api/auth/admin-me')
+    fetch('/api/auth/me')
       .then((r) => r.json())
-      .then((s: { isAdmin: boolean }) => setIsAdmin(s.isAdmin))
-      .catch(() => setIsAdmin(false))
+      .then((s) => setSession({ role: s.role, isAdmin: s.role === 'admin' }))
+      .catch(() => setSession({ role: 'guest', isAdmin: false }))
   }, [])
 
-  // Sync view to URL hash
+  // Listen for hash changes so clicking "Dashboard TTP" (/#admin) from any page
+  // actually toggles the view (previously only worked on initial mount).
   useEffect(() => {
-    window.location.hash = view === 'admin' ? 'admin' : ''
+    const onHashChange = () => {
+      const hash = window.location.hash.replace('#', '')
+      const next: View = hash === 'admin' ? 'admin' : 'form'
+      setView((cur) => (cur === next ? cur : next))
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  // Sync view to URL hash (without clobbering an existing one on first render)
+  useEffect(() => {
+    const currentHash = window.location.hash.replace('#', '')
+    const desiredHash = view === 'admin' ? 'admin' : ''
+    if (currentHash !== desiredHash) {
+      window.location.hash = desiredHash
+    }
   }, [view])
 
-  const refreshAdminSession = useCallback(async () => {
-    const r = await fetch('/api/auth/admin-me')
+  // If view becomes 'admin' but user is not admin, redirect to /login
+  // (instead of showing inline PIN dialog — admin login is now centralized at /login)
+  const isAdmin = session?.isAdmin ?? false
+  useEffect(() => {
+    if (session && view === 'admin' && !isAdmin) {
+      // Redirect to /login page (admin-only login)
+      window.location.href = '/login'
+    }
+  }, [view, session, isAdmin])
+
+  const refreshSession = useCallback(async () => {
+    const r = await fetch('/api/auth/me')
     const s = await r.json()
-    setIsAdmin(s.isAdmin)
-    return s.isAdmin as boolean
+    setSession({ role: s.role, isAdmin: s.role === 'admin' })
+    return s.role === 'admin'
   }, [])
 
+  // Not used anymore — kept for backward compat (admin login now via /login page)
   const openAdminRecap = async () => {
-    setAdminViewingReportId(null)
-    // Check if already admin
-    const adminStatus = await refreshAdminSession()
+    const adminStatus = await refreshSession()
     if (adminStatus) {
       setView('admin')
     } else {
-      setShowPinDialog(true)
+      window.location.href = '/login'
     }
   }
 
   const handlePinSuccess = async () => {
     setShowPinDialog(false)
-    await refreshAdminSession()
+    await refreshSession()
     setView('admin')
   }
 
   const handlePinCancel = () => {
     setShowPinDialog(false)
-    // If user was trying to access admin view but cancelled, return to form
     if (view === 'admin') {
-      setView('form')
+      setView('landing')
     }
   }
 
   const openForm = () => {
     setView('form')
     setAdminViewingReportId(null)
+  }
+
+  const openLanding = () => {
+    setView('landing')
+    setAdminViewingReportId(null)
+  }
+
+  const openKuesioner = () => {
+    // Navigate to the NDPE kuesioner page (separate route)
+    window.location.href = '/kuesioner'
   }
 
   const openReportFromAdmin = (id: string) => {
@@ -119,13 +160,18 @@ export default function Home() {
 
   const logoutAdmin = async () => {
     await fetch('/api/auth/admin-logout', { method: 'POST' })
-    setIsAdmin(false)
-    setView('form')
+    setSession({ role: 'guest', isAdmin: false })
+    setView('landing')
     toast.info('Keluar dari admin')
   }
 
-  // If user lands on #admin URL but isn't admin, auto-show PIN dialog
-  const shouldShowPinForAdminRoute = view === 'admin' && isAdmin === false
+  const shouldShowPinForAdminRoute = view === 'admin' && session !== null && !isAdmin
+
+  // Note: Form TTP is now OPEN ACCESS (no login required).
+  // Only Dashboard TTP (#admin) requires admin PIN — handled by AdminPinDialog below.
+  // The previous "guest redirect to /login" was removed because suppliers found
+  // login too cumbersome. Auth code (OTP/magic link) is kept but disabled.
+  // To re-enable auth: restore the redirect block below + restore /login UI.
 
   return (
     <>
@@ -137,18 +183,148 @@ export default function Home() {
       />
       {view === 'admin' ? (
         <AdminView
-          onBackToForm={openForm}
+          onBackToForm={openLanding}
           onOpenReport={openReportFromAdmin}
           onLogoutAdmin={logoutAdmin}
         />
-      ) : (
+      ) : view === 'form' ? (
         <FormView
           adminViewingReportId={adminViewingReportId}
           onBackToAdmin={openAdminRecap}
-          isFromAdmin={!!adminViewingReportId && !!isAdmin}
+          onBackToLanding={openLanding}
+          isFromAdmin={!!adminViewingReportId && isAdmin}
+        />
+      ) : (
+        <LandingView
+          onChooseTtp={openForm}
+          onChooseNdpe={openKuesioner}
         />
       )}
     </>
+  )
+}
+
+// ---------------- Landing View ----------------
+function LandingView({
+  onChooseTtp,
+  onChooseNdpe,
+}: {
+  onChooseTtp: () => void
+  onChooseNdpe: () => void
+}) {
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-permata-green-light/40 via-background to-amber-50">
+      {/* Top bar */}
+      <div className="h-1 bg-permata-accent-line" />
+      <header className="bg-permata-topbar text-white">
+        <div className="max-w-[1400px] mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img src="/permatagroup-logo.svg" alt="Permata Group" className="h-8 w-auto" />
+            <div className="h-6 w-px bg-white/20" />
+            <div>
+              <h1 className="text-base font-semibold text-white">Permata Group</h1>
+              <p className="text-xs text-white/60">Sistem Pelaporan PKS</p>
+            </div>
+          </div>
+          <a
+            href="/login"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-white/80 hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <Shield className="h-4 w-4" />
+            Admin Login
+          </a>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 py-12 sm:py-20">
+        {/* Hero */}
+        <div className="text-center mb-12">
+          <div className="inline-flex p-3 rounded-xl bg-permata-deep-teal text-white mb-4">
+            <Factory className="h-7 w-7" />
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-bold text-permata-teal mb-3">
+            Selamat Datang di Sistem Pelaporan Permata Group
+          </h1>
+          <p className="text-sm sm:text-base text-muted-foreground max-w-2xl mx-auto">
+            Pilih jenis laporan yang akan Anda isi. Pastikan data yang dimasukkan
+            akurat dan lengkap sesuai dengan kondisi PKS Anda periode pelaporan ini.
+          </p>
+        </div>
+
+        {/* Two choice cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+          {/* Form TTP card */}
+          <button
+            onClick={onChooseTtp}
+            className="group text-left bg-white rounded-2xl border-2 border-[#e0e8e4] hover:border-[#22a0a0] hover:shadow-xl transition-all p-7 flex flex-col"
+          >
+            <div className="flex items-start justify-between mb-5">
+              <div className="p-3 rounded-xl bg-gradient-to-br from-[#0d4f4f] to-[#136060] text-white">
+                <FileSpreadsheet className="h-7 w-7" />
+              </div>
+              <ArrowRight className="h-5 w-5 text-[#6b7c78] group-hover:text-[#0d4f4f] group-hover:translate-x-1 transition-all" />
+            </div>
+            <h2 className="text-xl font-bold text-[#0f1f1a] mb-2">Form TTP</h2>
+            <p className="text-sm text-[#6b7c78] mb-4">
+              Traceability to Plantation — laporan pemasok TBS, agen/pengumpul,
+              dan rekapan P1.M dari Pabrik Kelapa Sawit (PKS).
+            </p>
+            <div className="text-[11px] text-[#6b7c78] flex items-center gap-1.5 mt-auto pt-4 border-t border-[#e0e8e4]">
+              <Layers className="h-3 w-3" />
+              <span>4 bagian: P1.M · P2.A Supplier · P2.B Agen · Summary</span>
+            </div>
+          </button>
+
+          {/* Kuesioner NDPE card */}
+          <button
+            onClick={onChooseNdpe}
+            className="group text-left bg-white rounded-2xl border-2 border-[#e0e8e4] hover:border-[#22a0a0] hover:shadow-xl transition-all p-7 flex flex-col"
+          >
+            <div className="flex items-start justify-between mb-5">
+              <div className="p-3 rounded-xl bg-gradient-to-br from-[#2d7a49] to-[#22a0a0] text-white">
+                <ShieldCheck className="h-7 w-7" />
+              </div>
+              <ArrowRight className="h-5 w-5 text-[#6b7c78] group-hover:text-[#0d4f4f] group-hover:translate-x-1 transition-all" />
+            </div>
+            <h2 className="text-xl font-bold text-[#0f1f1a] mb-2">Kuesioner NDPE</h2>
+            <p className="text-sm text-[#6b7c78] mb-4">
+              No Deforestation · No Peat · No Exploitation — kuesioner compliance
+              dengan 53 pertanyaan di 8 bagian, dukungan upload dokumen bukti.
+            </p>
+            <div className="text-[11px] text-[#6b7c78] flex items-center gap-1.5 mt-auto pt-4 border-t border-[#e0e8e4]">
+              <Layers className="h-3 w-3" />
+              <span>8 bagian · 53 pertanyaan · upload dokumen</span>
+            </div>
+          </button>
+        </div>
+
+        {/* Info / tips */}
+        <div className="rounded-xl border border-[#e0e8e4] bg-[#f0f4f2]/60 p-5 text-sm">
+          <div className="flex items-start gap-3">
+            <div className="p-1.5 rounded-md bg-[#edfafa] shrink-0">
+              <AlertCircle className="h-4 w-4 text-[#0d4f4f]" />
+            </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold text-[#0f1f1a]">Tips pengisian:</div>
+              <ul className="text-[#6b7c78] text-xs space-y-1 pl-4 list-disc">
+                <li>Data tersimpan otomatis setiap kali Anda mengisi field — aman kalau koneksi terputus</li>
+                <li>Pastikan klik <strong className="text-[#0d4f4f]">Publikasi</strong> di Form TTP atau <strong className="text-[#0d4f4f]">Kirim</strong> di Kuesioner NDPE setelah selesai</li>
+                <li>Setelah dipublikasi, laporan akan muncul di dashboard admin Permata Group</li>
+                <li>Butuh bantuan? Hubungi admin Permata Group via WhatsApp/email yang tertera di undangan</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <footer className="mt-10 pt-6 border-t border-[#e0e8e4] text-center text-xs text-[#6b7c78]">
+          <div className="flex items-center justify-center gap-2 mb-2">
+            <img src="/permatagroup-logo.svg" alt="Permata Group" className="h-5 w-auto opacity-70" />
+            <span className="text-permata-teal font-medium">Permata Group</span>
+          </div>
+          <p>Sistem Pelaporan TTP &amp; NDPE — Traceability to Plantation</p>
+        </footer>
+      </main>
+    </div>
   )
 }
 
@@ -162,8 +338,9 @@ function AdminView({
   onOpenReport: (id: string) => void
   onLogoutAdmin: () => void
 }) {
+  const [adminTab, setAdminTab] = useState<'analytics' | 'rekap'>('analytics')
   return (
-    <div className="min-h-screen bg-permata-green-light/30">
+    <div className="min-h-screen bg-[#f0f4f2]">
       {/* Permata Group top gradient bar */}
       <div className="h-1 bg-permata-accent-line" />
       <header className="sticky top-0 z-30 bg-permata-topbar text-white border-b border-permata-forest-dark/30">
@@ -174,21 +351,21 @@ function AdminView({
             <div className="h-6 w-px bg-white/20" />
             <div>
               <h1 className="text-base font-semibold flex items-center gap-2 text-white">
-                Rekap Admin
+                Dashboard Admin
                 <Badge className="text-[10px] bg-white/15 text-white hover:bg-white/20 border-0">
                   <Shield className="h-2.5 w-2.5 mr-0.5" />
                   Admin
                 </Badge>
               </h1>
               <p className="text-xs text-white/60">
-                Rekap semua laporan TTP
+                Dashboard TTP & manajemen akses PKS
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onBackToForm} className="!text-white/80 hover:!text-white hover:!bg-white/10">
               <ArrowLeft className="h-4 w-4 mr-1.5" />
-              Kembali ke Form
+              Menu Utama
             </Button>
             <Button variant="ghost" size="sm" onClick={onLogoutAdmin} className="!text-red-300 hover:!text-red-200 hover:!bg-red-500/10">
               <LogOut className="h-4 w-4 mr-1.5" />
@@ -196,9 +373,38 @@ function AdminView({
             </Button>
           </div>
         </div>
+        {/* Sub-tab strip */}
+        <div className="max-w-[1400px] mx-auto px-4 pb-0 flex items-center gap-1">
+          <button
+            onClick={() => setAdminTab('analytics')}
+            className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
+              adminTab === 'analytics'
+                ? 'border-permata-accent text-white'
+                : 'border-transparent text-white/60 hover:text-white'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5 inline mr-1.5" />
+            Dashboard Analytics
+          </button>
+          <button
+            onClick={() => setAdminTab('rekap')}
+            className={`px-4 py-2 text-xs font-semibold border-b-2 transition-colors ${
+              adminTab === 'rekap'
+                ? 'border-permata-accent text-white'
+                : 'border-transparent text-white/60 hover:text-white'
+            }`}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 inline mr-1.5" />
+            Rekap & Manajemen Akses
+          </button>
+        </div>
       </header>
       <main className="max-w-[1400px] mx-auto px-4 py-6">
-        <AdminRecap onOpenReport={onOpenReport} />
+        {adminTab === 'analytics' ? (
+          <AnalyticsDashboard onOpenReport={onOpenReport} />
+        ) : (
+          <AdminRecap onOpenReport={onOpenReport} />
+        )}
       </main>
     </div>
   )
@@ -208,10 +414,12 @@ function AdminView({
 function FormView({
   adminViewingReportId,
   onBackToAdmin,
+  onBackToLanding,
   isFromAdmin,
 }: {
   adminViewingReportId: string | null
   onBackToAdmin: () => void
+  onBackToLanding: () => void
   isFromAdmin: boolean
 }) {
   const store = useTtpStore()
@@ -445,8 +653,10 @@ function FormView({
               </Button>
             ) : (
               <div className="flex items-center gap-3 min-w-0">
-                {/* Permata Group logo */}
-                <img src="/permatagroup-logo.svg" alt="Permata Group" className="h-8 w-auto" />
+                <Button variant="ghost" size="sm" onClick={onBackToLanding} className="!text-white/80 hover:!text-white hover:!bg-white/10">
+                  <ArrowLeft className="h-4 w-4 mr-1.5" />
+                  Menu Utama
+                </Button>
                 <div className="h-6 w-px bg-white/20" />
                 <div className="min-w-0">
                   <h1 className="text-base font-semibold truncate text-white">

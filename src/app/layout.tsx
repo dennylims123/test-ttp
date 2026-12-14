@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { AppNav } from "@/components/app-nav";
 
 // Plus Jakarta Sans is the closest free Google Font to Aptos (Permata Group's font)
 // Aptos is a Microsoft proprietary font not available on Google Fonts.
@@ -41,6 +42,7 @@ export default function RootLayout({
       <body
         className={`${aptos.variable} ${aptosDisplay.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
+        <AppNav />
         {children}
         <Toaster />
       </body>

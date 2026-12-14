@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { uploadFile } from '@/lib/storage'
 
-// POST /api/upload-shp — uploads a .zip file to Vercel Blob Storage
-// Uses dynamic import to avoid build-time errors when BLOB token isn't set.
-// Reads BLOB token from either:
-//   - BLOB_READ_WRITE_TOKEN (default, no prefix)
-//   - SHP_BLOB_READ_WRITE_TOKEN (when prefix 'SHP' was used during Blob Store connection)
-
+/**
+ * POST /api/upload-shp
+ *   Uploads a .zip file (SHP shapefile bundle) to storage.
+ *   Auto-detects Vercel Blob (production) or local filesystem (demo).
+ *
+ *   Body (multipart): file, reportId, supplierNo
+ */
 export const runtime = 'nodejs'
 
 export async function POST(req: NextRequest) {
@@ -19,33 +21,26 @@ export async function POST(req: NextRequest) {
     if (!reportId || !supplierNo)
       return NextResponse.json({ error: 'reportId dan supplierNo wajib diisi' }, { status: 400 })
 
-    // Validate file type — must be .zip
     if (!file.name.toLowerCase().endsWith('.zip'))
       return NextResponse.json({ error: 'File harus berformat .zip' }, { status: 400 })
 
-    // Validate file size — max 50MB
     if (file.size > 50 * 1024 * 1024)
       return NextResponse.json({ error: `Ukuran maksimal 50MB (file: ${(file.size / 1024 / 1024).toFixed(1)}MB)` }, { status: 400 })
 
-    // Resolve blob token — support both prefixed (SHP_) and default (no prefix)
-    const blobToken = process.env.SHP_BLOB_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN
-    if (!blobToken)
-      return NextResponse.json(
-        { error: 'Server belum dikonfigurasi untuk upload (BLOB_READ_WRITE_TOKEN atau SHP_BLOB_READ_WRITE_TOKEN missing)' },
-        { status: 500 }
-      )
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 100)
+    const logicalPath = `shp/${reportId}/supplier-${supplierNo}/${safeName}`
 
-    // Dynamic import to avoid build-time errors
-    const { put } = await import('@vercel/blob')
-    const blobPath = `shp/${reportId}/supplier-${supplierNo}/${file.name}`
-    const blob = await put(blobPath, file, {
-      access: 'public',
-      addRandomSuffix: true,
+    const result = await uploadFile(file, logicalPath, {
       contentType: 'application/zip',
-      token: blobToken,
+      addRandomSuffix: true,
     })
 
-    return NextResponse.json({ url: blob.url, fileName: file.name, size: file.size })
+    return NextResponse.json({
+      url: result.url,
+      fileName: file.name,
+      size: result.size,
+      backend: result.backend,
+    })
   } catch (e: any) {
     console.error('Upload SHP error:', e)
     return NextResponse.json({ error: 'Gagal upload: ' + e.message }, { status: 500 })

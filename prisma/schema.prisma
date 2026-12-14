@@ -144,3 +144,97 @@ model Village {
   @@index([desa])
   @@map("villages")
 }
+
+// ============================================================
+// NDPE Questionnaire
+// ============================================================
+
+/// A single NDPE questionnaire submission from a supplier/PKS company.
+/// Checkbox-group fields (multiple values) are stored as JSON-encoded
+/// string arrays, e.g. q30_sistemPemantauan = '["Deforestasi","Titik Api"]'.
+model NdpeSubmission {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  status      String    @default("DRAFT") // DRAFT | SUBMITTED
+  submittedAt DateTime?
+  formVersion String    @default("1.0-nextjs")
+
+  // Section 0 — Informasi Supplier
+  q01_email             String?
+  q02_namaPerusahaan    String?
+  q03_groupPerusahaan   String?
+  q04_kapasitasPKS      String?
+  q05_koordinatPKS      String?
+  q06_jumlahTBS         Float?
+  q07_produksiCPO       Float?
+  q08_produksiPK        Float?
+  q09_namaPengisi       String?
+  q10_emailAktif        String?
+  q11_nomorTelepon      String?
+
+  // Section 1 — Kebijakan Sustainability & NDPE
+  q12_kebijakanSustainability String?
+  q14_kodeEtikPermata         String?
+  q16_kebijakanNDPE           String?
+  q18_sosialisasiNDPE         String?
+  q20_kunjunganAudit          String? // JSON array
+
+  // Section 2 — Kebijakan Lingkungan
+  q22_kebijakanLingkungan String?
+  q24_cakupanLingkungan   String? // JSON array
+  q25_kebunInti           String?
+
+  // Section 3 — Kebun Inti (conditional on q25 = Ya)
+  q26_tahunTanam    String?
+  q28_penilaianHCVHCS String?
+  q30_sistemPemantauan String? // JSON array
+  q31_soilAssessment  String?
+  q32_lahanGambut     String?
+  q33_bmpGambut       String?
+
+  // Section 4 — Kebijakan Sosial, TK, Etik
+  q34_kebijakanSosial     String?
+  q36_kebijakanEtik       String?
+  q38_sosialisasiSosial   String?
+  q40_cakupanSosial       String? // JSON array
+  q41_permasalahanSosial  String?
+  q42_programCSR          String?
+
+  // Section 5 — Traceability
+  q44_sistemTraceability   String?
+  q45_tingkatTraceability  String? // JSON array
+  q46_shpFilePolygon       String?
+
+  // Section 6 — Implementasi NDPE
+  q48_rencanaAksiNDPE String?
+  q50_dueDiligence    String?
+  q51_cakupanNDPE     String? // JSON array
+  q52_laranganNKT     String?
+
+  // Section 7 — Sertifikasi
+  q53_sertifikasi         String? // JSON array
+  q53_sertifikasiLainnya  String?
+
+  documents NdpeDocument[]
+
+  @@map("ndpe_submissions")
+}
+
+/// Evidence document uploaded against a specific question reference
+/// (e.g. ref = "ev_q13" for the Sustainability Policy document upload).
+model NdpeDocument {
+  id           String   @id @default(cuid())
+  submissionId String
+  submission   NdpeSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  ref       String   // e.g. "ev_q13", "ev_q27"
+  fileName  String
+  url       String
+  size      Int?
+  createdAt DateTime @default(now())
+
+  @@index([submissionId])
+  @@map("ndpe_documents")
+}

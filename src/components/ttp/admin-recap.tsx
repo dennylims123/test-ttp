@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Download, RefreshCw, Lock, Unlock, Eye, Factory, TrendingUp, BarChart3, Layers, Trash2 } from 'lucide-react'
+import { Download, RefreshCw, Lock, Unlock, Eye, Factory, TrendingUp, BarChart3, Layers, Trash2, KeyRound, Copy, RefreshCcw, AlertCircle, Mail, User as UserIcon, Phone, Upload, FileSpreadsheet } from 'lucide-react'
 import { toast } from 'sonner'
+import { BulkImportPksDialog } from './bulk-import-pks-dialog'
 
 interface AdminReport {
   id: string
@@ -390,7 +391,276 @@ export function AdminRecap({ onOpenReport }: Props) {
         Rata-rata % TTP dari laporan yang dipublikasi:{' '}
         <strong className="text-foreground">{(avgTtp * 100).toFixed(1)}%</strong>
       </div>
+
+      {/*
+        PKS Access Management panel — DISABLED.
+        This panel was for magic link / OTP relay / bulk import PKS accounts.
+        Since auth is disabled (suppliers don't login), this panel is no longer
+        relevant. Code is kept below for future re-enable.
+        To restore: change `{false &&` back to just rendering <PksAccessPanel />.
+      */}
+      {false && <PksAccessPanel />}
     </div>
+  )
+}
+
+// ============= PKS Access Management Panel =============
+function PksAccessPanel() {
+  const [accounts, setAccounts] = useState<any[]>([])
+  const [otps, setOtps] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [accR, otpR] = await Promise.all([
+        fetch('/api/auth/pks-accounts'),
+        fetch('/api/auth/list-otps'),
+      ])
+      if (accR.ok) {
+        const data = await accR.json()
+        setAccounts(data.accounts || [])
+      }
+      if (otpR.ok) {
+        const data = await otpR.json()
+        setOtps(data.otps || [])
+      }
+    } catch (e: any) {
+      toast.error('Gagal memuat data akses PKS: ' + e.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  const exportAccounts = async () => {
+    try {
+      const r = await fetch('/api/auth/pks-accounts/export')
+      if (!r.ok) throw new Error('Gagal export')
+      const blob = await r.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const dateStr = new Date().toISOString().slice(0, 10)
+      a.download = `pks-accounts-${dateStr}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success('CSV berhasil diunduh')
+    } catch (e: any) {
+      toast.error('Gagal export: ' + e.message)
+    }
+  }
+
+  useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  const copyMagicLink = async (token: string, name: string) => {
+    const url = `${window.location.origin}/api/auth/magic-link?token=${token}`
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success(`Link akses untuk ${name} disalin ke clipboard`)
+    } catch {
+      // Fallback: open in new tab so user can copy manually
+      window.open(url, '_blank')
+    }
+  }
+
+  const regenerate = async (id: string, name: string) => {
+    if (!confirm(`Buat ulang link akses untuk ${name}? Link lama akan langsung nonaktif.`)) return
+    setRegeneratingId(id)
+    try {
+      const r = await fetch('/api/auth/regenerate-magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pksId: id }),
+      })
+      if (!r.ok) throw new Error('Gagal regenerate')
+      toast.success('Link akses baru dibuat')
+      await refresh()
+    } catch (e: any) {
+      toast.error('Gagal: ' + e.message)
+    } finally {
+      setRegeneratingId(null)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle className="text-base flex items-center gap-2">
+              <KeyRound className="h-4 w-4" />
+              Manajemen Akses PKS
+            </CardTitle>
+            <p className="text-sm text-muted-foreground mt-1">
+              Setiap PKS punya email terdaftar + link akses siap pakai. Klik{" "}
+              <strong>Salin Link</strong> untuk dibagikan via WhatsApp/email.
+              OTP yang masih aktif juga ditampilkan di sini untuk di-relay ke PKS.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4 mr-1.5" />
+              Import CSV
+            </Button>
+            <Button variant="outline" size="sm" onClick={exportAccounts}>
+              <FileSpreadsheet className="h-4 w-4 mr-1.5" />
+              Export CSV
+            </Button>
+            <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
+              <RefreshCcw className={`h-4 w-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* Bulk Import Dialog */}
+        <BulkImportPksDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onSuccess={refresh}
+        />
+
+        {/* OTP relay section */}
+        {otps.length > 0 && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-amber-900">
+              <AlertCircle className="h-3.5 w-3.5" />
+              OTP Aktif (segera di-relay via WhatsApp/telepon ke PIC PKS)
+            </div>
+            <div className="space-y-1.5">
+              {otps.map((o) => (
+                <div
+                  key={o.id}
+                  className="flex items-center justify-between gap-3 text-xs bg-white rounded-md border border-amber-200/60 p-2"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-medium text-amber-900">
+                      {o.pks_name || o.email}
+                    </span>
+                    <code className="font-mono text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                      {o.code}
+                    </code>
+                    <span className="text-amber-700/70">
+                      kedaluwarsa {new Date(o.expires_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(o.code)
+                      toast.success(`OTP ${o.code} disalin`)
+                    }}
+                    className="text-amber-700 hover:text-amber-900 flex items-center gap-1"
+                  >
+                    <Copy className="h-3 w-3" /> Salin
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* PKS accounts table */}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nama PKS</TableHead>
+              <TableHead>PIC</TableHead>
+              <TableHead>Email</TableHead>
+              <TableHead>Telepon</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {accounts.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
+                  {loading ? 'Memuat...' : 'Belum ada akun PKS'}
+                </TableCell>
+              </TableRow>
+            ) : (
+              accounts.map((a) => (
+                <TableRow key={a.id}>
+                  <TableCell className="font-medium">
+                    <div className="flex items-center gap-2">
+                      <Factory className="h-4 w-4 text-muted-foreground" />
+                      {a.name}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {a.picName ? (
+                      <span className="flex items-center gap-1.5 text-sm">
+                        <UserIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                        {a.picName}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground text-xs">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {a.email ? (
+                      <span className="flex items-center gap-1.5 text-sm">
+                        <Mail className="h-3.5 w-3.5 text-muted-foreground" />
+                        <code className="text-xs">{a.email}</code>
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground text-xs">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {a.phone ? (
+                      <span className="flex items-center gap-1.5 text-sm">
+                        <Phone className="h-3.5 w-3.5 text-muted-foreground" />
+                        {a.phone}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground text-xs">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      {a.magicLinkToken && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7"
+                          onClick={() => copyMagicLink(a.magicLinkToken, a.name)}
+                          title="Salin link akses siap dibagikan"
+                        >
+                          <Copy className="h-3.5 w-3.5 mr-1" />
+                          Salin Link
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7"
+                        onClick={() => regenerate(a.id, a.name)}
+                        disabled={regeneratingId === a.id}
+                        title="Buat ulang link akses (link lama nonaktif)"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${regeneratingId === a.id ? 'animate-spin' : ''}`} />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+
+        <div className="text-xs text-muted-foreground">
+          <strong className="text-foreground">Cara pakai:</strong> Klik "Salin Link" →
+          kirim ke PIC PKS via WhatsApp. PKS klik link → otomatis login. Atau PKS
+          bisa langsung ke <code className="bg-muted px-1 py-0.5 rounded">/login</code>,
+          masukkan email → minta OTP ke admin (lihat panel OTP Aktif di atas).
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

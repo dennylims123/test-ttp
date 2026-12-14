@@ -38,6 +38,10 @@ export interface PksAccount {
   name: string
   pin: string
   createdAt: string
+  email?: string | null
+  picName?: string | null
+  phone?: string | null
+  magicLinkToken?: string | null
 }
 
 export interface TtpReport {
@@ -504,7 +508,146 @@ export async function findPksById(id: string): Promise<PksAccount | null> {
   return rowToObj(result.rows[0]) as PksAccount
 }
 
+// ============= PKS ACCOUNTS — EMAIL / OTP / MAGIC LINK =============
+export async function findPksByEmail(email: string): Promise<PksAccount | null> {
+  const client = getClient()
+  const result = await client.execute({
+    sql: 'SELECT * FROM pks_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1',
+    args: [email.trim()],
+  })
+  if (result.rows.length === 0) return null
+  return rowToObj(result.rows[0]) as PksAccount
+}
+
+export async function findPksByMagicToken(token: string): Promise<PksAccount | null> {
+  const client = getClient()
+  const result = await client.execute({
+    sql: 'SELECT * FROM pks_accounts WHERE magic_link_token = ? LIMIT 1',
+    args: [token.trim()],
+  })
+  if (result.rows.length === 0) return null
+  return rowToObj(result.rows[0]) as PksAccount
+}
+
+export async function listPksAccountsWithAccess(): Promise<any[]> {
+  const client = getClient()
+  const result = await client.execute(`
+    SELECT id, name, email, pic_name, phone, magic_link_token, created_at
+    FROM pks_accounts
+    ORDER BY name ASC
+  `)
+  return result.rows.map(rowToObj)
+}
+
+export async function regenerateMagicLink(id: string): Promise<string> {
+  const client = getClient()
+  const token = randomHexToken(16)
+  await client.execute({
+    sql: 'UPDATE pks_accounts SET magic_link_token = ? WHERE id = ?',
+    args: [token, id],
+  })
+  return token
+}
+
+export async function updatePksContact(id: string, data: { email?: string; picName?: string; phone?: string }): Promise<void> {
+  const client = getClient()
+  const sets: string[] = []
+  const args: any[] = []
+  if (data.email !== undefined) {
+    sets.push('email = ?')
+    args.push(data.email.trim() || null)
+  }
+  if (data.picName !== undefined) {
+    sets.push('pic_name = ?')
+    args.push(data.picName?.trim() || null)
+  }
+  if (data.phone !== undefined) {
+    sets.push('phone = ?')
+    args.push(data.phone?.trim() || null)
+  }
+  if (sets.length === 0) return
+  args.push(id)
+  await client.execute({ sql: `UPDATE pks_accounts SET ${sets.join(', ')} WHERE id = ?`, args })
+}
+
+// ============= OTP =============
+export interface PksOtp {
+  id: string
+  pksAccountId: string
+  email: string
+  code: string
+  expiresAt: string
+  used: number
+  createdAt: string
+}
+
+const OTP_TTL_MINUTES = 10
+
+export async function createOtp(pksAccountId: string, email: string): Promise<PksOtp> {
+  const client = getClient()
+  const id = generateCuid()
+  const code = String(Math.floor(100000 + Math.random() * 900000))
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MINUTES * 60 * 1000).toISOString()
+  await client.execute({
+    sql: `INSERT INTO pks_otp (id, pks_account_id, email, code, expires_at, used, created_at)
+          VALUES (?, ?, ?, ?, ?, 0, ?)`,
+    args: [id, pksAccountId, email.toLowerCase(), code, expiresAt, now.toISOString()],
+  })
+  return {
+    id,
+    pksAccountId,
+    email: email.toLowerCase(),
+    code,
+    expiresAt,
+    used: 0,
+    createdAt: now.toISOString(),
+  }
+}
+
+export async function verifyOtp(email: string, code: string): Promise<PksAccount | null> {
+  const client = getClient()
+  // Find the most recent unused, unexpired OTP for this email
+  const result = await client.execute({
+    sql: `SELECT * FROM pks_otp
+          WHERE LOWER(email) = LOWER(?) AND code = ? AND used = 0 AND expires_at > ?
+          ORDER BY created_at DESC LIMIT 1`,
+    args: [email.trim(), code.trim(), new Date().toISOString()],
+  })
+  if (result.rows.length === 0) return null
+  const otp = rowToObj(result.rows[0])
+  // Mark as used
+  await client.execute({ sql: 'UPDATE pks_otp SET used = 1 WHERE id = ?', args: [otp.id] })
+  // Return the PKS account (handle both snake_case from libsql)
+  const pksId = otp.pks_account_id ?? otp.pksAccountId
+  if (!pksId) return null
+  return findPksById(pksId)
+}
+
+export async function listActiveOtps(): Promise<any[]> {
+  const client = getClient()
+  const result = await client.execute({
+    sql: `SELECT o.*, p.name AS pks_name
+          FROM pks_otp o
+          LEFT JOIN pks_accounts p ON o.pks_account_id = p.id
+          WHERE o.used = 0 AND o.expires_at > ?
+          ORDER BY o.created_at DESC
+          LIMIT 20`,
+    args: [new Date().toISOString()],
+  })
+  return result.rows.map(rowToObj)
+}
+
 // ============= UTIL =============
+function randomHexToken(bytes: number): string {
+  let s = ''
+  const chars = '0123456789abcdef'
+  for (let i = 0; i < bytes * 2; i++) {
+    s += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return s
+}
+
 function generateCuid(): string {
   // Simple CUID-like ID generator (no dependency needed)
   const timestamp = Date.now().toString(36)
