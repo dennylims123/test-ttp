@@ -20,6 +20,45 @@ interface Props {
   className?: string
 }
 
+// Module-level cache: load villages.json once, reuse across all autocomplete instances.
+// This eliminates the per-keystroke Turso DB read that was burning the free-tier quota.
+let _villagesCache: Village[] | null = null
+let _villagesLoading: Promise<Village[]> | null = null
+
+async function loadVillages(): Promise<Village[]> {
+  if (_villagesCache) return _villagesCache
+  if (_villagesLoading) return _villagesLoading
+  _villagesLoading = fetch('/data/villages.json')
+    .then((r) => r.json())
+    .then((data: Village[]) => {
+      _villagesCache = data
+      return data
+    })
+    .catch((e) => {
+      _villagesLoading = null
+      throw e
+    })
+  return _villagesLoading
+}
+
+// Client-side search replicating the old SQL:
+//   WHERE desa LIKE %q% OR full LIKE %q% (case-insensitive) ORDER BY desa ASC LIMIT n
+function searchVillages(villages: Village[], q: string, limit: number): Village[] {
+  const lowerQ = q.toLowerCase()
+  const matches: Village[] = []
+  for (const v of villages) {
+    if (
+      v.desa.toLowerCase().includes(lowerQ) ||
+      v.full.toLowerCase().includes(lowerQ)
+    ) {
+      matches.push(v)
+    }
+  }
+  // villages.json is not pre-sorted, so sort matches by desa (case-insensitive) asc.
+  matches.sort((a, b) => a.desa.toLowerCase().localeCompare(b.desa.toLowerCase()))
+  return matches.slice(0, limit)
+}
+
 export function VillageAutocomplete({ value, onChange, placeholder, className }: Props) {
   const [open, setOpen] = useState(false)
   const [results, setResults] = useState<Village[]>([])
@@ -27,25 +66,22 @@ export function VillageAutocomplete({ value, onChange, placeholder, className }:
   const [highlightIndex, setHighlightIndex] = useState(-1)
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({})
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const search = useCallback((q: string) => {
-    if (abortRef.current) abortRef.current.abort()
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
+  const search = useCallback(async (q: string) => {
     setLoading(true)
-    fetch(`/api/villages?q=${encodeURIComponent(q)}&limit=50`, { signal: ctrl.signal })
-      .then((r) => r.json())
-      .then((data: Village[]) => {
-        setResults(data)
-        setLoading(false)
-        setHighlightIndex(-1)
-      })
-      .catch((e) => {
-        if (e.name !== 'AbortError') setLoading(false)
-      })
+    try {
+      const villages = await loadVillages()
+      const r = searchVillages(villages, q, 50)
+      setResults(r)
+      setHighlightIndex(-1)
+    } catch (e) {
+      // If JSON fails to load, fall back to empty results — user can still type manually.
+      setResults([])
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => {

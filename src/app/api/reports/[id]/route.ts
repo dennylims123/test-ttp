@@ -43,7 +43,9 @@ export async function PUT(
   }
 
   const body = await req.json()
-  const updated = await updateReport(id, body)
+  // Draft saves don't need the confirmation SELECT back — saves a Turso read per save.
+  const skipFetch = body._draft === true
+  const updated = await updateReport(id, body, { skipFetch })
   return NextResponse.json(updated)
 }
 

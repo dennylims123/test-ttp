@@ -499,6 +499,9 @@ function FormView({
         p1mSistemTtp: store.p1m.sistemTtp,
         p1mNilaiTtp: store.p1m.nilaiTtp,
         p1mSistemDetail: store.p1m.sistemDetail,
+        // Tell the server this is an auto/manual draft save — skip the
+        // confirmation SELECT to conserve Turso read quota.
+        _draft: true,
       }
 
       let reportId = store.reportId
@@ -532,14 +535,14 @@ function FormView({
       const sr = await fetch(`/api/reports/${reportId}/suppliers`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ suppliers: store.suppliers }),
+        body: JSON.stringify({ suppliers: store.suppliers, _draft: true }),
       })
       if (!sr.ok) throw new Error('Failed to save suppliers')
 
       const ar = await fetch(`/api/reports/${reportId}/agen`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agen: store.agen }),
+        body: JSON.stringify({ agen: store.agen, _draft: true }),
       })
       if (!ar.ok) throw new Error('Failed to save agen')
 

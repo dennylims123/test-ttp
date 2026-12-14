@@ -23,6 +23,8 @@ export async function PUT(
 
   const body = await req.json()
   const items: Array<any> = body.agen || []
-  const refreshed = await setAgen(id, items)
+  // Draft saves skip the confirmation SELECT — saves a Turso read per save.
+  const skipFetch = body._draft === true
+  const refreshed = await setAgen(id, items, { skipFetch })
   return NextResponse.json(refreshed)
 }

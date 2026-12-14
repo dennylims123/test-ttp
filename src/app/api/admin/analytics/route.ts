@@ -37,14 +37,14 @@ export async function GET() {
   })
 
   // 2) For each report, compute volume breakdown
-  const reportsWithStats = []
+  // NOTE: msd_status is now read from supplier_tbs directly (cached at save time),
+  // avoiding the LEFT JOIN villages that was burning the Turso read quota.
+  const reportsWithStats: any[] = []
   for (const r of reports) {
     const suppliersRes = await client.execute({
-      sql: `SELECT s.section, s.jenis_pemasok, s.volume_tbs, s.sertifikasi, s.desa,
-              v.msd_status AS msd_status
-            FROM supplier_tbs s
-            LEFT JOIN villages v ON LOWER(s.desa) = LOWER(v.desa)
-            WHERE s.report_id = ?`,
+      sql: `SELECT section, jenis_pemasok, volume_tbs, sertifikasi, desa, msd_status
+            FROM supplier_tbs
+            WHERE report_id = ?`,
       args: [r.id],
     })
     let totalVolume = 0
@@ -119,7 +119,7 @@ export async function GET() {
   const aggregateSupplierTypes: Record<string, number> = {}
   const aggregateMsd = { msd: 0, nonMsd: 0, na: 0 }
   for (const r of reportsWithStats) {
-    for (const [k, v] of Object.entries(r.supplierTypes)) {
+    for (const [k, v] of Object.entries(r.supplierTypes as Record<string, number>)) {
       aggregateSupplierTypes[k] = (aggregateSupplierTypes[k] || 0) + v
     }
     aggregateMsd.msd += r.msd.msd

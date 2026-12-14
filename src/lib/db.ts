@@ -153,6 +153,36 @@ export async function searchVillages(q: string, limit: number = 30): Promise<Vil
   return rowsToObjects(result.rows) as Village[]
 }
 
+/**
+ * Batch-lookup msd_status for a list of village names.
+ * Returns a Map keyed by LOWERCASED desa name → msd_status.
+ * Uses a single IN-clause query instead of a per-row JOIN, which cuts Turso
+ * row reads by ~N× (one villages scan per call, not one per supplier row).
+ */
+export async function getMsdStatusBatch(desaNames: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(desaNames.map((d) => (d || '').trim().toLowerCase()).filter(Boolean))]
+  const out = new Map<string, string>()
+  if (unique.length === 0) return out
+
+  const client = getClient()
+  // SQLite parameter limit is typically 999; chunk to be safe.
+  const CHUNK = 500
+  for (let i = 0; i < unique.length; i += CHUNK) {
+    const slice = unique.slice(i, i + CHUNK)
+    const placeholders = slice.map(() => '?').join(',')
+    const res = await client.execute({
+      sql: `SELECT desa, msd_status FROM villages WHERE LOWER(desa) IN (${placeholders})`,
+      args: slice,
+    })
+    for (const row of res.rows) {
+      const desa = String((row as any).desa || '').toLowerCase()
+      const msd = (row as any).msd_status || null
+      if (desa) out.set(desa, msd)
+    }
+  }
+  return out
+}
+
 // ============= REPORTS =============
 export async function listReports(): Promise<any[]> {
   const client = getClient()
@@ -194,9 +224,9 @@ export async function getReportWithRelations(id: string): Promise<any | null> {
   if (!report) return null
 
   const suppliers = await client.execute({
-    sql: `SELECT s.*, v.msd_status as msdStatus
+    sql: `SELECT s.*, COALESCE(s.msd_status, v.msd_status) as msdStatus
           FROM supplier_tbs s
-          LEFT JOIN villages v ON LOWER(s.desa) = LOWER(v.desa)
+          LEFT JOIN villages v ON (s.msd_status IS NULL AND LOWER(s.desa) = LOWER(v.desa))
           WHERE s.report_id = ?
           ORDER BY s.section ASC, s.no ASC`,
     args: [id],
@@ -223,7 +253,7 @@ export async function getReportWithRelations(id: string): Promise<any | null> {
   }
 }
 
-export async function createReport(data: any): Promise<TtpReport> {
+export async function createReport(data: any, opts: { skipFetch?: boolean } = {}): Promise<TtpReport> {
   const client = getClient()
   const id = generateCuid()
   const now = new Date().toISOString()
@@ -248,10 +278,15 @@ export async function createReport(data: any): Promise<TtpReport> {
       data.p1mSistemDetail || null,
     ],
   })
+  // Skip the confirmation SELECT — caller only needs the id for draft saves.
+  // This removes one read operation per save, which matters on Turso free tier.
+  if (opts.skipFetch) {
+    return { id, updatedAt: now, createdAt: now } as unknown as TtpReport
+  }
   return getReport(id) as Promise<TtpReport>
 }
 
-export async function updateReport(id: string, data: any): Promise<TtpReport> {
+export async function updateReport(id: string, data: any, opts: { skipFetch?: boolean } = {}): Promise<TtpReport> {
   const client = getClient()
   const now = new Date().toISOString()
   await client.execute({
@@ -277,6 +312,10 @@ export async function updateReport(id: string, data: any): Promise<TtpReport> {
       id,
     ],
   })
+  // Skip the confirmation SELECT on draft saves — saves 1 read per save.
+  if (opts.skipFetch) {
+    return { id, updatedAt: now } as unknown as TtpReport
+  }
   return getReport(id) as Promise<TtpReport>
 }
 
@@ -304,10 +343,12 @@ export async function unpublishReport(id: string): Promise<void> {
 // ============= SUPPLIERS =============
 export async function getSuppliers(reportId: string): Promise<SupplierTbs[]> {
   const client = getClient()
+  // Read msd_status directly from supplier_tbs (cached at save time).
+  // Fallback to villages JOIN only for rows saved before the cache column was populated.
   const result = await client.execute({
-    sql: `SELECT s.*, v.msd_status as msdStatus
+    sql: `SELECT s.*, COALESCE(s.msd_status, v.msd_status) as msdStatus
           FROM supplier_tbs s
-          LEFT JOIN villages v ON LOWER(s.desa) = LOWER(v.desa)
+          LEFT JOIN villages v ON (s.msd_status IS NULL AND LOWER(s.desa) = LOWER(v.desa))
           WHERE s.report_id = ?
           ORDER BY s.section ASC, s.no ASC`,
     args: [reportId],
@@ -315,7 +356,11 @@ export async function getSuppliers(reportId: string): Promise<SupplierTbs[]> {
   return rowsToObjects(result.rows) as SupplierTbs[]
 }
 
-export async function setSuppliers(reportId: string, suppliers: any[]): Promise<SupplierTbs[]> {
+export async function setSuppliers(
+  reportId: string,
+  suppliers: any[],
+  opts: { skipFetch?: boolean } = {}
+): Promise<SupplierTbs[]> {
   const client = getClient()
   await client.execute({ sql: 'DELETE FROM supplier_tbs WHERE report_id = ?', args: [reportId] })
 
@@ -328,24 +373,33 @@ export async function setSuppliers(reportId: string, suppliers: any[]): Promise<
     return true
   })
 
+  // Batch-resolve msd_status from villages ONCE (not per-row JOIN).
+  // This is the main Turso read-quota fix: previously each save triggered
+  // N row reads against villages at read time; now it's one batched IN() lookup.
+  const desaNames = deduped.map((s) => s.desa).filter(Boolean)
+  const msdMap = await getMsdStatusBatch(desaNames)
+
   for (const [idx, s] of deduped.entries()) {
     const id = generateCuid()
+    const cachedMsd = s.desa ? msdMap.get(String(s.desa).trim().toLowerCase()) ?? null : null
     await client.execute({
       sql: `INSERT INTO supplier_tbs (
         id, report_id, section, no, nama_pemasok, jenis_pemasok, jumlah_petani,
         sertifikasi, desa, kecamatan, kabupaten, lintang, bujur, legalitas,
-        luas_areal, peta_kebun, volume_tbs, shp_link
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        luas_areal, peta_kebun, volume_tbs, msd_status, shp_link
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, reportId, s.section, s.no ?? idx + 1, s.namaPemasok || null,
         s.jenisPemasok || null, s.jumlahPetani ?? null, s.sertifikasi || null,
         s.desa || null, s.kecamatan || null, s.kabupaten || null,
         s.lintang || null, s.bujur || null, s.legalitas || null,
         s.luasAreal ?? null, s.petaKebun || null, s.volumeTbs ?? null,
-          s.shpLink || null,
+        cachedMsd, s.shpLink || null,
       ],
     })
   }
+  // Skip the confirmation SELECT on draft saves — saves one read per save.
+  if (opts.skipFetch) return [] as SupplierTbs[]
   return getSuppliers(reportId)
 }
 
@@ -367,7 +421,11 @@ export async function getAgenWithFarmers(reportId: string): Promise<any[]> {
   )
 }
 
-export async function setAgen(reportId: string, agenList: any[]): Promise<any[]> {
+export async function setAgen(
+  reportId: string,
+  agenList: any[],
+  opts: { skipFetch?: boolean } = {}
+): Promise<any[]> {
   const client = getClient()
   // Delete existing (cascade will delete farmers too — but libsql doesn't enforce FK cascade by default)
   const existingAgen = await client.execute({
@@ -408,6 +466,8 @@ export async function setAgen(reportId: string, agenList: any[]): Promise<any[]>
       })
     }
   }
+  // Skip the confirmation SELECT on draft saves — saves a Turso read per save.
+  if (opts.skipFetch) return []
   return getAgenWithFarmers(reportId)
 }
 

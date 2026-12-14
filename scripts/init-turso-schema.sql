@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS villages (
   msd_status TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_villages_desa ON villages(desa);
+-- Functional index for LOWER(desa) — accelerates getMsdStatusBatch's IN(LOWER(desa)) lookups
+CREATE INDEX IF NOT EXISTS idx_villages_desa_lower ON villages(LOWER(desa));
 
 -- NDPE tables
 CREATE TABLE IF NOT EXISTS ndpe_submissions (
