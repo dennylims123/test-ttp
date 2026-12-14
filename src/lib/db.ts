@@ -1,35 +1,28 @@
 /**
- * Direct LibSQL (Turso) database client — bypasses Prisma entirely.
+ * Database client layer for the TTP & NDPE app.
  *
- * Why: Prisma's driver adapter for LibSQL still has the Rust engine validate
- * the schema URL at runtime, causing URL_INVALID errors on Vercel serverless.
- * Using @libsql/client directly avoids this entirely and is also faster
- * (no Rust engine overhead).
+ * Originally written for @libsql/client (Turso/SQLite), now backed by a
+ * PostgreSQL (Neon) wrapper that preserves the same execute({sql, args}) /
+ * batch() API. The wrapper auto-converts SQLite ? placeholders → $1, $2, ...
+ * so the query code in this file (and all route handlers that call these
+ * functions) does not need to change.
+ *
+ * DATABASE_URL selection:
+ *   - postgres:// or postgresql:// → Neon PostgreSQL (production)
+ *   - libsql:// or https://        → Turso (legacy)
+ *   - file:                        → local SQLite (dev)
  *
  * All functions return plain objects (not Prisma model instances).
  */
 
-import { createClient, type Client } from '@libsql/client'
+import { getClient as getClientBase } from '@/lib/db-client'
 
-let _client: Client | null = null
+// Re-export the underlying client type so existing code keeps type-checking.
+// The wrapper's Client interface is structurally compatible with libsql's.
+type Client = ReturnType<typeof getClientBase>
 
 export function getClient(): Client {
-  if (_client) return _client
-
-  const url = process.env.DATABASE_URL
-  const authToken = process.env.DATABASE_AUTH_TOKEN
-
-  if (!url) {
-    throw new Error('DATABASE_URL is not set')
-  }
-
-  if (url.startsWith('libsql://') || url.startsWith('https://')) {
-    _client = createClient({ url, authToken })
-  } else {
-    // Local SQLite (development)
-    _client = createClient({ url })
-  }
-  return _client
+  return getClientBase()
 }
 
 // ============= TYPES =============
