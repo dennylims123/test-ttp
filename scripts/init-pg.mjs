@@ -38,10 +38,15 @@ const schemaSql = readFileSync(resolve(ROOT, 'scripts/init-pg-schema.sql'), 'utf
 // Split on semicolons, but respect string literals (naive split would break on
 // TO_CHAR format strings containing semicolons — though ours don't have any).
 // We split on ";\n" (semicolon + newline) which is safe for our schema file.
+// IMPORTANT: strip SQL line comments (-- ...) from each block, but do NOT
+// discard the whole block if it started with a comment (that bug previously
+// caused CREATE TABLE for villages/pks_otp/etc. to be silently skipped).
 const statements = schemaSql
   .split(/;\s*\n/)
   .map((s) => s.trim())
-  .filter((s) => s.length > 0 && !s.startsWith('--'))
+  .map((s) => s.replace(/^--[^\n]*\n/gm, '').trim()) // strip leading/standalone -- comments
+  .map((s) => s.replace(/--[^\n]*$/gm, '').trim())   // strip trailing -- comments
+  .filter((s) => s.length > 0)
 
 for (const stmt of statements) {
   try {
@@ -86,7 +91,7 @@ if (existing[0].cnt > 0) {
     const msds = batch.map((v) => v.msd_status || null)
 
     await sql`
-      INSERT INTO villages (id, desa, full, msd_status)
+      INSERT INTO villages (id, desa, "full", msd_status)
       SELECT * FROM unnest(
         ${ids}::int[],
         ${desas}::text[],

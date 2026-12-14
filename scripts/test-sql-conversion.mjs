@@ -5,6 +5,23 @@
 
 // ---- Copy of the conversion functions from src/lib/db-client.ts ----
 
+function quoteReservedKeywords(sql) {
+  const keywords = ['full']
+  let result = sql
+  for (const kw of keywords) {
+    const re = new RegExp(`(?<![A-Za-z0-9_"])${kw}(?![A-Za-z0-9_"])`, 'gi')
+    result = result.replace(re, (match, offset) => {
+      let quoteCount = 0
+      for (let i = 0; i < offset; i++) {
+        if (result[i] === "'" && result[i - 1] !== '\\') quoteCount++
+      }
+      if (quoteCount % 2 === 1) return match
+      return `"${match}"`
+    })
+  }
+  return result
+}
+
 function convertPlaceholders(sql) {
   let out = ''
   let inString = false
@@ -73,6 +90,7 @@ function normalizePgSql(sql) {
   s = s.replace(/datetime\(\s*'now'\s*\)/gi, "TO_CHAR(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')")
   s = s.replace(/GROUP_CONCAT\(\s*([^,)]+?)\s*,\s*([^)]+?)\s*\)/gi, 'STRING_AGG(($1)::text, $2)')
   s = s.replace(/GROUP_CONCAT\(\s*([^,)]+?)\s*\)/gi, "STRING_AGG(($1)::text, ',')")
+  s = quoteReservedKeywords(s)
   s = convertLikeToIlike(s)
   return s
 }
@@ -162,11 +180,43 @@ test(
   "SELECT STRING_AGG((name)::text, ',') FROM t"
 )
 
-console.log('\n=== Full conversion (placeholder + LIKE + datetime) ===')
+console.log('\n=== Reserved keyword quoting (full → "full") ===')
 test(
-  'Village search query',
+  'SELECT with bare full column',
+  quoteReservedKeywords('SELECT id, desa, full, msd_status FROM villages'),
+  'SELECT id, desa, "full", msd_status FROM villages'
+)
+test(
+  'full in WHERE clause',
+  quoteReservedKeywords('SELECT * FROM villages WHERE full = ?'),
+  'SELECT * FROM villages WHERE "full" = ?'
+)
+test(
+  'full inside string literal NOT quoted',
+  quoteReservedKeywords("SELECT 'the full text' AS msg, full FROM villages"),
+  "SELECT 'the full text' AS msg, \"full\" FROM villages"
+)
+test(
+  'full_text NOT touched (word boundary)',
+  quoteReservedKeywords('SELECT full_text, fullness, full FROM t'),
+  'SELECT full_text, fullness, "full" FROM t'
+)
+test(
+  'already-quoted full NOT double-quoted',
+  quoteReservedKeywords('SELECT id, "full" FROM villages'),
+  'SELECT id, "full" FROM villages'
+)
+test(
+  'full in INSERT column list',
+  quoteReservedKeywords('INSERT INTO villages (id, desa, full, msd_status) VALUES (?, ?, ?, ?)'),
+  'INSERT INTO villages (id, desa, "full", msd_status) VALUES (?, ?, ?, ?)'
+)
+
+console.log('\n=== Full conversion (placeholder + LIKE + datetime + keyword) ===')
+test(
+  'Village search query (LIKE + full)',
   convert("SELECT id, desa, full, msd_status FROM villages WHERE desa LIKE ? OR full LIKE ? ORDER BY desa ASC LIMIT ?"),
-  "SELECT id, desa, full, msd_status FROM villages WHERE desa ILIKE $1 OR full ILIKE $2 ORDER BY desa ASC LIMIT $3"
+  "SELECT id, desa, \"full\", msd_status FROM villages WHERE desa ILIKE $1 OR \"full\" ILIKE $2 ORDER BY desa ASC LIMIT $3"
 )
 test(
   'Report search with LIKE',

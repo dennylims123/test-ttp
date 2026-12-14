@@ -92,6 +92,13 @@ function normalizePgSql(sql: string): string {
   s = s.replace(/GROUP_CONCAT\(\s*([^,)]+?)\s*,\s*([^)]+?)\s*\)/gi, 'STRING_AGG(($1)::text, $2)')
   s = s.replace(/GROUP_CONCAT\(\s*([^,)]+?)\s*\)/gi, "STRING_AGG(($1)::text, ',')")
 
+  // Quote PostgreSQL reserved keywords used as column names.
+  // In our schema, `full` is a column in the villages table (holds the full
+  // hierarchical name). `FULL` is reserved in PostgreSQL (FULL JOIN) but valid
+  // in SQLite, so bare `full` identifiers must be quoted as `"full"`.
+  // Safe because we never use FULL JOIN in our queries.
+  s = quoteReservedKeywords(s)
+
   // LIKE → ILIKE (SQLite LIKE is case-insensitive for ASCII; PostgreSQL LIKE is case-sensitive).
   // Must run BEFORE placeholder conversion has already happened — this operates on the
   // post-placeholder SQL. Use word boundaries to avoid matching "LIKE" inside string literals.
@@ -144,6 +151,44 @@ function convertLikeToIlike(sql: string): string {
     i++
   }
   return out
+}
+
+/**
+ * Quote PostgreSQL reserved keywords used as bare identifiers.
+ *
+ * Our `villages` table has a column named `full` (holds the full hierarchical
+ * name like "Desa, Kecamatan, Kabupaten, Provinsi"). `FULL` is a reserved
+ * keyword in PostgreSQL (used in FULL JOIN), so a bare `full` identifier breaks
+ * the parser. We wrap bare `full` occurrences in double quotes → `"full"`.
+ *
+ * Only matches bare identifiers OUTSIDE string literals, and only when surrounded
+ * by SQL-identifier boundaries (whitespace, comma, paren, dot, =, etc.) so it
+ * won't touch `full` inside string literals or as part of a longer identifier
+ * (e.g. `full_text`, `p1m_full`) — those need the word boundary on both sides.
+ */
+function quoteReservedKeywords(sql: string): string {
+  // Reserved keywords in our schema that we use as column names.
+  // `full` is the main one; `user`, `end`, `year` are not present in our queries.
+  const keywords = ['full']
+  let result = sql
+  for (const kw of keywords) {
+    // Word-boundary regex; case-insensitive.
+    // Boundary chars we accept on either side: anything that's not [A-Za-z0-9_"]
+    // This means `full` preceded/followed by space, comma, paren, dot, =, etc. gets quoted,
+    // but `full_text`, `"full"`, `p1m_full` are left alone.
+    const re = new RegExp(`(?<![A-Za-z0-9_"])${kw}(?![A-Za-z0-9_"])`, 'gi')
+    result = result.replace(re, (match, offset) => {
+      // Check we're not inside a single-quoted string literal.
+      // Count unescaped single quotes before this position — if odd, we're in a string.
+      let quoteCount = 0
+      for (let i = 0; i < offset; i++) {
+        if (result[i] === "'" && result[i - 1] !== '\\') quoteCount++
+      }
+      if (quoteCount % 2 === 1) return match // inside string — leave alone
+      return `"${match}"`
+    })
+  }
+  return result
 }
 
 function getPgClient(): Client {

@@ -111,10 +111,12 @@ CREATE TABLE IF NOT EXISTS farmer (
 CREATE INDEX IF NOT EXISTS idx_farmer_agen_id ON farmer(agen_id);
 
 -- villages: keep INTEGER PK (use SERIAL-equivalent via explicit id)
+-- NOTE: `full` is a PostgreSQL reserved keyword (FULL JOIN), so it MUST be
+-- double-quoted everywhere it appears as a column name in raw SQL.
 CREATE TABLE IF NOT EXISTS villages (
   id INTEGER PRIMARY KEY,
   desa TEXT,
-  full TEXT,
+  "full" TEXT,
   msd_status TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_villages_desa ON villages(desa);
